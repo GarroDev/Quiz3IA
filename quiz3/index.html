@@ -1,0 +1,603 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quiz 3 - Precio historico del oro</title>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+  <style>
+    :root {
+      --bg: #f7f8fb;
+      --panel: #fff;
+      --ink: #17202a;
+      --muted: #5f6b7a;
+      --line: #d9dee8;
+      --blue: #1769aa;
+      --green: #14785f;
+      --gold: #ad760f;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: Arial, Helvetica, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.5;
+    }
+
+    header {
+      padding: 26px 32px 20px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--line);
+    }
+
+    h1 { margin: 0 0 8px; font-size: 30px; letter-spacing: 0; }
+    h2 { margin: 0 0 10px; font-size: 20px; }
+    h3 { margin: 18px 0 8px; font-size: 16px; }
+    p { margin: 0; }
+    header p, .analysis, .status { color: var(--muted); }
+
+    main {
+      width: min(1180px, calc(100% - 32px));
+      margin: 24px auto 44px;
+    }
+
+    .toolbar, .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .toolbar {
+      margin-bottom: 18px;
+      padding: 14px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--panel);
+    }
+
+    .controls {
+      margin: 14px 0;
+      align-items: end;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 18px;
+    }
+
+    section, .dataset-panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 18px;
+      min-width: 0;
+    }
+
+    .tag {
+      display: inline-block;
+      margin-bottom: 12px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: #fff4dc;
+      color: #704a08;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    label {
+      display: grid;
+      gap: 5px;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    input {
+      width: 180px;
+      max-width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 9px 10px;
+      font: inherit;
+      color: var(--ink);
+      background: #fff;
+    }
+
+    input[type="file"] { width: 280px; }
+
+    button {
+      border: 0;
+      border-radius: 6px;
+      background: var(--blue);
+      color: #fff;
+      font-weight: 700;
+      padding: 10px 14px;
+      cursor: pointer;
+    }
+
+    button:hover { background: #0e548d; }
+
+    .metric {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px;
+      border-top: 1px solid var(--line);
+      padding: 9px 0;
+      font-size: 14px;
+    }
+
+    .metric strong { text-align: right; }
+    .good { color: var(--green); }
+    .warn { color: var(--gold); }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+    }
+
+    th, td {
+      border: 1px solid var(--line);
+      padding: 8px;
+      text-align: right;
+    }
+
+    th {
+      background: #f0f3f8;
+      text-align: center;
+    }
+
+    .matrix td {
+      text-align: center;
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .dataset-panel { margin-top: 18px; }
+
+    .table-wrap {
+      overflow: auto;
+      max-height: 360px;
+      margin-top: 12px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+    }
+
+    .table-wrap table { margin: 0; }
+
+    code {
+      background: #edf0f5;
+      padding: 2px 5px;
+      border-radius: 4px;
+    }
+
+    @media (max-width: 980px) {
+      .grid { grid-template-columns: 1fr; }
+      header { padding: 22px 18px; }
+      input { width: 100%; }
+      .toolbar, .controls { display: grid; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Quiz 3 - Precio historico del oro</h1>
+    <p>
+      Aplicacion HTML con datos cargados desde archivo CSV. El punto 3 usa
+      TensorFlow.js con una red neuronal densa tipo <code>Sequential</code>,
+      siguiendo la estructura del notebook adjunto.
+    </p>
+  </header>
+
+  <main>
+    <div class="toolbar">
+      <label>
+        Cargar dataset CSV
+        <input id="csv-file" type="file" accept=".csv">
+      </label>
+      <button id="load-default">Cargar data/monthly.csv</button>
+      <button id="run">Ejecutar modelos</button>
+      <span class="status" id="status">Esperando dataset. Columnas requeridas: Date y Price.</span>
+    </div>
+
+    <div class="grid">
+      <section>
+        <span class="tag">Punto 1</span>
+        <h2>Regresion lineal simple</h2>
+        <p class="analysis">
+          Caso: predecir el precio actual del oro usando el precio del mes anterior.
+          Se calcula una prediccion y el error MAE/RMSE.
+        </p>
+        <div class="controls">
+          <label>
+            Precio anterior USD
+            <input id="linear-last-price" type="number" min="1" step="0.01">
+          </label>
+        </div>
+        <div id="linear-results"></div>
+      </section>
+
+      <section>
+        <span class="tag">Punto 2</span>
+        <h2>Regresion logistica</h2>
+        <p class="analysis">
+          Caso: clasificar si el precio sube el siguiente mes. Clase 1 significa
+          sube; clase 0 significa no sube.
+        </p>
+        <div class="controls">
+          <label>
+            Precio actual USD
+            <input id="log-price" type="number" min="1" step="0.01">
+          </label>
+          <label>
+            Retorno actual
+            <input id="log-return" type="number" step="0.0001">
+          </label>
+          <label>
+            Mes actual
+            <input id="log-month" type="number" min="1" max="12" step="1">
+          </label>
+        </div>
+        <div id="logistic-results"></div>
+      </section>
+
+      <section>
+        <span class="tag">Punto 3</span>
+        <h2>Red neuronal con TensorFlow.js</h2>
+        <p class="analysis">
+          Caso: regresion del precio del siguiente mes usando tiempo, mes, precio
+          anterior y retorno mensual.
+        </p>
+        <div class="controls">
+          <label>
+            Precio anterior USD
+            <input id="nn-last-price" type="number" min="1" step="0.01">
+          </label>
+          <label>
+            Retorno mensual
+            <input id="nn-return" type="number" step="0.0001">
+          </label>
+          <label>
+            Mes a predecir
+            <input id="nn-month" type="number" min="1" max="12" step="1">
+          </label>
+        </div>
+        <div id="nn-results"></div>
+      </section>
+    </div>
+
+    <div class="dataset-panel">
+      <h2>Dataset cargado desde archivo</h2>
+      <p class="analysis">
+        No hay datos quemados en el codigo. La tabla se llena al leer el CSV.
+        Para evitar bloqueos del navegador, abre esta aplicacion con servidor local:
+        <code>python -m http.server 8000</code>.
+      </p>
+      <div class="table-wrap" id="dataset-table"></div>
+    </div>
+  </main>
+
+  <script>
+    let goldData = [];
+
+    function mean(values) {
+      return values.reduce((a, b) => a + b, 0) / values.length;
+    }
+
+    function mae(real, pred) {
+      return mean(real.map((value, i) => Math.abs(value - pred[i])));
+    }
+
+    function rmse(real, pred) {
+      return Math.sqrt(mean(real.map((value, i) => (value - pred[i]) ** 2)));
+    }
+
+    function sigmoid(z) {
+      const safeZ = Math.max(-500, Math.min(500, z));
+      return 1 / (1 + Math.exp(-safeZ));
+    }
+
+    function dot(a, b) {
+      return a.reduce((sum, value, i) => sum + value * b[i], 0);
+    }
+
+    function parseCsv(csv) {
+      const lines = csv.trim().split(/\r?\n/).filter(Boolean);
+      const headers = splitCsvLine(lines[0]).map(value => value.trim().toLowerCase());
+      const dateIndex = headers.indexOf("date");
+      const priceIndex = headers.indexOf("price");
+      if (dateIndex === -1 || priceIndex === -1) {
+        throw new Error("El CSV debe tener columnas Date y Price.");
+      }
+      return lines.slice(1).map(line => {
+        const cells = splitCsvLine(line);
+        const date = cells[dateIndex].trim().slice(0, 7);
+        const price = Number(cells[priceIndex].replaceAll(",", ""));
+        return [date, price];
+      }).filter(row => row[0] && Number.isFinite(row[1]));
+    }
+
+    function splitCsvLine(line) {
+      const cells = [];
+      let current = "";
+      let quoted = false;
+      for (const char of line) {
+        if (char === '"') quoted = !quoted;
+        else if (char === "," && !quoted) {
+          cells.push(current);
+          current = "";
+        } else {
+          current += char;
+        }
+      }
+      cells.push(current);
+      return cells;
+    }
+
+    async function loadDefaultCsv() {
+      const response = await fetch("data/monthly.csv");
+      if (!response.ok) throw new Error("No se pudo cargar data/monthly.csv.");
+      setDataset(parseCsv(await response.text()), "data/monthly.csv");
+    }
+
+    function setDataset(rows, sourceName) {
+      goldData = rows.sort((a, b) => a[0].localeCompare(b[0]));
+      syncInputsWithLatestData();
+      renderDataset();
+      document.querySelector("#status").textContent = `Dataset cargado desde ${sourceName}: ${goldData.length} registros.`;
+    }
+
+    function prices() {
+      return goldData.map(row => row[1]);
+    }
+
+    function months() {
+      return goldData.map(row => Number(row[0].slice(5, 7)));
+    }
+
+    function returns() {
+      const p = prices();
+      return p.map((value, i) => i === 0 ? 0 : (value - p[i - 1]) / p[i - 1]);
+    }
+
+    function syncInputsWithLatestData() {
+      const p = prices();
+      const r = returns();
+      const m = months();
+      const latestPrice = p[p.length - 1];
+      const latestReturn = r[r.length - 1];
+      const latestMonth = m[m.length - 1];
+      const nextMonth = latestMonth === 12 ? 1 : latestMonth + 1;
+      document.querySelector("#linear-last-price").value = latestPrice.toFixed(2);
+      document.querySelector("#log-price").value = latestPrice.toFixed(2);
+      document.querySelector("#log-return").value = latestReturn.toFixed(4);
+      document.querySelector("#log-month").value = latestMonth;
+      document.querySelector("#nn-last-price").value = latestPrice.toFixed(2);
+      document.querySelector("#nn-return").value = latestReturn.toFixed(4);
+      document.querySelector("#nn-month").value = nextMonth;
+    }
+
+    function splitSequential(X, y, testSize) {
+      const split = Math.max(1, Math.floor(X.length * (1 - testSize)));
+      return {
+        XTrain: X.slice(0, split),
+        XTest: X.slice(split),
+        yTrain: y.slice(0, split),
+        yTest: y.slice(split)
+      };
+    }
+
+    function standardize(XTrain, XTest) {
+      const cols = XTrain[0].length;
+      const means = [];
+      const stds = [];
+      for (let col = 0; col < cols; col++) {
+        const column = XTrain.map(row => row[col]);
+        const m = mean(column);
+        const variance = mean(column.map(value => (value - m) ** 2));
+        means.push(m);
+        stds.push(Math.sqrt(variance) || 1);
+      }
+      const transform = X => X.map(row => row.map((value, col) => (value - means[col]) / stds[col]));
+      return { XTrainS: transform(XTrain), XTestS: transform(XTest), means, stds };
+    }
+
+    function renderMetric(label, value) {
+      return `<div class="metric"><span>${label}</span><strong>${value}</strong></div>`;
+    }
+
+    function linearRegression() {
+      const p = prices();
+      const X = p.slice(0, -1);
+      const y = p.slice(1);
+      const { XTrain, XTest, yTrain, yTest } = splitSequential(X, y, 0.25);
+      const xMean = mean(XTrain);
+      const yMean = mean(yTrain);
+      const numerator = XTrain.reduce((sum, value, i) => sum + (value - xMean) * (yTrain[i] - yMean), 0);
+      const denominator = XTrain.reduce((sum, value) => sum + (value - xMean) ** 2, 0);
+      const slope = numerator / denominator;
+      const intercept = yMean - slope * xMean;
+      const pred = XTest.map(value => intercept + slope * value);
+      const inputPrice = Number(document.querySelector("#linear-last-price").value);
+      return { slope, intercept, prediction: intercept + slope * inputPrice, yTest, pred, inputPrice };
+    }
+
+    function logisticRegression() {
+      const p = prices();
+      const r = returns();
+      const m = months();
+      const X = p.slice(0, -1).map((value, i) => [value, r[i], m[i]]);
+      const y = p.slice(1).map((value, i) => value > p[i] ? 1 : 0);
+      const { XTrain, XTest, yTrain, yTest } = splitSequential(X, y, 0.3);
+      const scaled = standardize(XTrain, XTest);
+      const XTrainB = scaled.XTrainS.map(row => [1, ...row]);
+      const XTestB = scaled.XTestS.map(row => [1, ...row]);
+      const weights = [0, 0, 0, 0];
+
+      for (let epoch = 0; epoch < 3500; epoch++) {
+        const gradients = [0, 0, 0, 0];
+        XTrainB.forEach((row, i) => {
+          const probability = sigmoid(dot(row, weights));
+          row.forEach((value, col) => {
+            gradients[col] += value * (probability - yTrain[i]) / yTrain.length;
+          });
+        });
+        weights.forEach((_, i) => { weights[i] -= 0.15 * gradients[i]; });
+      }
+
+      const probabilities = XTestB.map(row => sigmoid(dot(row, weights)));
+      const pred = probabilities.map(value => value >= 0.5 ? 1 : 0);
+      const tn = yTest.filter((value, i) => value === 0 && pred[i] === 0).length;
+      const fp = yTest.filter((value, i) => value === 0 && pred[i] === 1).length;
+      const fn = yTest.filter((value, i) => value === 1 && pred[i] === 0).length;
+      const tp = yTest.filter((value, i) => value === 1 && pred[i] === 1).length;
+      const accuracy = mean(yTest.map((value, i) => value === pred[i] ? 1 : 0));
+      const input = [
+        Number(document.querySelector("#log-price").value),
+        Number(document.querySelector("#log-return").value),
+        Number(document.querySelector("#log-month").value)
+      ];
+      const inputS = input.map((value, col) => (value - scaled.means[col]) / scaled.stds[col]);
+      const probabilityUp = sigmoid(dot([1, ...inputS], weights));
+      return { probabilityUp, predictedClass: probabilityUp >= 0.5 ? 1 : 0, tn, fp, fn, tp, accuracy };
+    }
+
+    async function neuralNetworkRegression() {
+      const p = prices();
+      const r = returns();
+      const m = months();
+      const X = p.slice(1).map((_, i) => [i + 1, m[i + 1], p[i], r[i + 1]]);
+      const y = p.slice(1);
+      const { XTrain, XTest, yTrain, yTest } = splitSequential(X, y, 0.25);
+      const scaled = standardize(XTrain, XTest);
+      const yMean = mean(yTrain);
+      const yStd = Math.sqrt(mean(yTrain.map(value => (value - yMean) ** 2))) || 1;
+      const yTrainS = yTrain.map(value => (value - yMean) / yStd);
+
+      const model = tf.sequential();
+      model.add(tf.layers.dense({ inputShape: [4], units: 8, activation: "relu" }));
+      model.add(tf.layers.dense({ units: 1 }));
+      model.compile({
+        optimizer: tf.train.adam(0.03),
+        loss: "meanSquaredError"
+      });
+
+      const xs = tf.tensor2d(scaled.XTrainS);
+      const ys = tf.tensor2d(yTrainS, [yTrainS.length, 1]);
+      await model.fit(xs, ys, { epochs: 180, verbose: 0 });
+
+      const testTensor = tf.tensor2d(scaled.XTestS);
+      const predS = Array.from((await model.predict(testTensor).data()));
+      const pred = predS.map(value => value * yStd + yMean);
+
+      const manualInput = [
+        p.length,
+        Number(document.querySelector("#nn-month").value),
+        Number(document.querySelector("#nn-last-price").value),
+        Number(document.querySelector("#nn-return").value)
+      ];
+      const manualS = manualInput.map((value, col) => (value - scaled.means[col]) / scaled.stds[col]);
+      const predictionS = (await model.predict(tf.tensor2d([manualS])).data())[0];
+      const prediction = predictionS * yStd + yMean;
+
+      xs.dispose();
+      ys.dispose();
+      testTensor.dispose();
+      model.dispose();
+      return { prediction, yTest, pred };
+    }
+
+    function renderDataset() {
+      const rows = goldData.slice(-120);
+      document.querySelector("#dataset-table").innerHTML = `<table>
+        <tr><th>Date</th><th>Price</th><th>Retorno mensual</th></tr>
+        ${rows.map((row, i) => {
+          const realIndex = goldData.length - rows.length + i;
+          return `<tr><td>${row[0]}</td><td>${row[1].toFixed(2)}</td><td>${returns()[realIndex].toFixed(4)}</td></tr>`;
+        }).join("")}
+      </table>`;
+    }
+
+    async function runModels() {
+      if (goldData.length < 20) {
+        document.querySelector("#status").textContent = "Carga primero un CSV con suficientes registros.";
+        return;
+      }
+
+      const linear = linearRegression();
+      document.querySelector("#linear-results").innerHTML = [
+        renderMetric("Modelo", `precio = ${linear.intercept.toFixed(2)} + ${linear.slope.toFixed(4)} * precio_anterior`),
+        renderMetric(`Prediccion con precio anterior ${linear.inputPrice.toFixed(2)}`, `${linear.prediction.toFixed(2)} USD`),
+        renderMetric("MAE prueba", mae(linear.yTest, linear.pred).toFixed(2)),
+        renderMetric("RMSE prueba", rmse(linear.yTest, linear.pred).toFixed(2)),
+        `<p class="analysis good">Analisis: el precio anterior explica gran parte del precio siguiente, aunque no anticipa eventos externos.</p>`
+      ].join("");
+
+      const logistic = logisticRegression();
+      document.querySelector("#logistic-results").innerHTML = [
+        renderMetric("Prediccion", `Clase ${logistic.predictedClass}`),
+        renderMetric("Probabilidad de subida", logistic.probabilityUp.toFixed(4)),
+        `<h3>Matriz de confusion</h3>
+        <table class="matrix">
+          <tr><th></th><th>Pred 0</th><th>Pred 1</th></tr>
+          <tr><th>Real 0</th><td>${logistic.tn}</td><td>${logistic.fp}</td></tr>
+          <tr><th>Real 1</th><td>${logistic.fn}</td><td>${logistic.tp}</td></tr>
+        </table>`,
+        renderMetric("Precision", logistic.accuracy.toFixed(4)),
+        `<p class="analysis">Analisis: la serie se convierte a un problema binario: sube o no sube el siguiente mes.</p>`
+      ].join("");
+
+      document.querySelector("#nn-results").innerHTML = `<p class="analysis warn">Entrenando red neuronal con TensorFlow.js...</p>`;
+      const nn = await neuralNetworkRegression();
+      document.querySelector("#nn-results").innerHTML = [
+        renderMetric("Prediccion", `${nn.prediction.toFixed(2)} USD`),
+        renderMetric("MAE prueba", mae(nn.yTest, nn.pred).toFixed(2)),
+        renderMetric("RMSE prueba", rmse(nn.yTest, nn.pred).toFixed(2)),
+        `<h3>Real vs predicho</h3>
+        <table>
+          <tr><th>Real</th><th>Predicho</th></tr>
+          ${nn.yTest.slice(0, 8).map((value, i) => `<tr><td>${value.toFixed(2)}</td><td>${nn.pred[i].toFixed(2)}</td></tr>`).join("")}
+        </table>`,
+        `<p class="analysis">Analisis: se usa una red densa en TensorFlow.js, equivalente a la estructura del tutorial: entrada, capa Dense y salida.</p>`
+      ].join("");
+
+      document.querySelector("#status").textContent = `Modelos ejecutados con ${goldData.length} registros cargados desde archivo.`;
+    }
+
+    document.querySelector("#load-default").addEventListener("click", async () => {
+      try {
+        await loadDefaultCsv();
+        await runModels();
+      } catch (error) {
+        document.querySelector("#status").textContent = error.message;
+      }
+    });
+
+    document.querySelector("#csv-file").addEventListener("change", async event => {
+      const file = event.target.files[0];
+      if (!file) return;
+      try {
+        setDataset(parseCsv(await file.text()), file.name);
+        await runModels();
+      } catch (error) {
+        document.querySelector("#status").textContent = error.message;
+      }
+    });
+
+    document.querySelector("#run").addEventListener("click", runModels);
+    window.addEventListener("load", async () => {
+      try {
+        await loadDefaultCsv();
+        await runModels();
+      } catch (error) {
+        document.querySelector("#status").textContent = "Carga manualmente el CSV o abre la pagina con servidor local.";
+      }
+    });
+  </script>
+</body>
+</html>
